@@ -3355,28 +3355,28 @@
   function categorizeTransaction(narration) {
     const text = (narration || '').toLowerCase();
     
-    // Bank Charges & AMC
-    if (/amc|charges|annual maintenance|minimum balance|sms alert|service charge|chg|penal/i.test(text)) {
+    // Bank Charges, GST, EMI & AMC
+    if (/amc|charges|annual maintenance|minimum balance|sms alert|service charge|chg|penal|gst|cgst|sgst|procng fee|processing fee|prin nb|int nbr|interest charge/i.test(text)) {
       return 'Bills & Utilities';
     }
     // Groceries & Supermarkets
-    if (/blinkit|zepto|instamart|bigbasket|supermarket|super market|dmart|reliance fresh|spencer|provision|vegetable|fruit|dairy|milk|kirana|nilgiris|hygreva|hygrevar|store|market|grocer|mart/i.test(text)) {
+    if (/blinkit|zepto|instamart|bigbasket|supermarket|super market|dmart|reliance fresh|spencer|provision|vegetable|fruit|dairy|milk|kirana|nilgiris|hygreva|hygrevar|store|market|grocer|mart|chicken|kala fruits/i.test(text)) {
       return 'Groceries';
     }
     // Food & Dining
-    if (/swiggy|zomato|mcdonald|kfc|domino|starbucks|pizza|burger|cafe|tea|coffee|restaurant|hotel|baker|dhaba|eats|biryani|subway|iyankar|bakery|mess|canteen|food|sweets|juice|tiffin|bhavan|annapoorna/i.test(text)) {
+    if (/swiggy|zomato|mcdonald|kfc|domino|starbucks|pizza|burger|cafe|tea|coffee|restaurant|hotel|baker|dhaba|eats|biryani|subway|iyankar|bakery|mess|canteen|food|sweets|juice|tiffin|bhavan|annapoorna|muniyandi|karaikudi|hungerbox|catering|plates/i.test(text)) {
       return 'Food & Dining';
     }
     // Travel & Fuel
-    if (/irctc|railway|train|ticket|petrol|fuel|hpcl|bpcl|iocl|shell|uber|ola|rapido|makemytrip|indigo|air india|fastag|toll|parking|metro|flight/i.test(text)) {
+    if (/irctc|railway|train|ticket|petrol|fuel|hpcl|bpcl|iocl|shell|uber|ola|rapido|makemytrip|indigo|air india|fastag|toll|parking|metro|flight|bp mahindra/i.test(text)) {
       return 'Travel & Fuel';
     }
     // Bills & Utilities
-    if (/bescom|tneb|electricity|airtel|jio|vodafone|vi|broadband|wifi|water|gas|indane|bharat gas|billdesk|recharge|dth|tata play|lic|insurance|rent|interest/i.test(text)) {
+    if (/bescom|tneb|electricity|airtel|jio|vodafone|vi|broadband|wifi|water|gas|indane|bharat gas|billdesk|recharge|dth|tata play|lic|insurance|rent|interest|bhartiairtel/i.test(text)) {
       return 'Bills & Utilities';
     }
     // Shopping
-    if (/rmkv|fabrics|textile|silks|clothing|apparel|amazon|flipkart|myntra|ajio|zara|h&m|decathlon|croma|reliance digital|meesho|nykaa|shoppers stop|lifestyle|westside|cloth|fashion/i.test(text)) {
+    if (/rmkv|fabrics|textile|silks|clothing|apparel|amazon|flipkart|myntra|ajio|zara|h&m|decathlon|croma|reliance digital|reliance retail|meesho|nykaa|shoppers stop|lifestyle|westside|cloth|fashion|trendz|saloon|mobiles/i.test(text)) {
       return 'Shopping';
     }
     // Entertainment
@@ -3458,6 +3458,16 @@
       }
     }
 
+    // Specific HDFC EMI and Fee titles:
+    if (/OFFUS\s+EMI,?\s*PROCNG\s+FEE/i.test(s)) return 'HDFC EMI Processing Fee';
+    if (/OFFUS\s+EMI,?\s*PRIN/i.test(s)) return 'HDFC EMI Principal Payment';
+    if (/OFFUS\s+EMI,?\s*INT/i.test(s)) return 'HDFC EMI Interest Charge';
+    if (/CGST.*RATE/i.test(s)) return 'GST on Banking Charges (CGST)';
+    if (/SGST.*RATE/i.test(s)) return 'GST on Banking Charges (SGST)';
+    if (/BHARTIAIRTELLTD/i.test(s)) return 'Airtel Bill / Recharge';
+    if (/WWW\s+AMAZON/i.test(s)) return 'Amazon Shopping';
+    if (/RELIANCE\s+RETAIL/i.test(s)) return 'Reliance Retail';
+
     // SBI UPI Slash Format (Very Common in SBI Statements):
     // E.g. "UPI/DR/627335144120/Reeta/YES - -"
     // E.g. "UPI/DR/663979246860/KALA - -"
@@ -3494,7 +3504,14 @@
       }
     }
 
-    // Standard UPI clean: e.g. "UPI/428394839/SWIGGY/HDFC" or "UPI-ZOMATO-PAY"
+    // Standard UPI clean: e.g. "UPI-HYGREVAR SUPER MARKET", "UPI-Susila P", "UPI-Zepto"
+    if (/^UPI[-/]/i.test(s)) {
+      let candidate = s.replace(/^UPI[-/]\s*/i, '').replace(/\s*\(Ref#.*\)$/i, '').trim();
+      if (candidate.length > 2) {
+        return normalizeMerchantName(candidate.length > 50 ? candidate.substring(0, 50) : candidate);
+      }
+    }
+
     const upiMatch = s.match(/UPI(?:\/|-)([A-Za-z0-9\s&._-]+?)(?:\/|-|@)/i);
     if (upiMatch && upiMatch[1]) {
       let candidate = upiMatch[1].trim();
@@ -3878,6 +3895,65 @@
       // --- STRATEGY 0: Dedicated Google Pay (GPay) Statement Detection & Parser ---
       // Check if document is a Google Pay transaction statement
       const fullDocTextSample = allPagesLines.slice(0, 30).map(l => l.map(it => it.str).join(' ')).join(' ').toLowerCase();
+
+      // --- STRATEGY 0.5: Dedicated HDFC Credit Card Statement Detection & Parser ---
+      // Handles HDFC Bank Credit Card statements (e.g. MoneyBack+, Regalia, Millennia, Tata Neu, etc.)
+      const isHdfcCreditCardStatement = (fullDocTextSample.includes('hdfc bank') || fullDocTextSample.includes('hdfc')) &&
+        (fullDocTextSample.includes('credit card statement') || fullDocTextSample.includes('moneyback') || fullDocTextSample.includes('domestic transaction') || fullDocTextSample.includes('total amount due'));
+
+      if (isHdfcCreditCardStatement) {
+        detectedBankName = 'HDFC Credit Card';
+
+        for (let i = 0; i < allPagesLines.length; i++) {
+          const lineItems = allPagesLines[i];
+          const fullLineText = lineItems.map(it => it.str).join(' ');
+
+          // Check if this line starts a transaction by matching date format DD/MM/YYYY| HH:MM or DD/MM/YYYY
+          const dateItem = lineItems.find(it => /^\d{1,2}\/\d{1,2}\/\d{2,4}(?:\|\s*\d{1,2}:\d{2})?$/.test(it.str));
+
+          if (dateItem) {
+            // Check for credit indicator (a plus symbol)
+            const hasPlus = lineItems.some(it => it.str === '+' || it.str.startsWith('+'));
+            
+            // Find transaction amount (e.g. 349.00, 1,904.00)
+            const amtItem = lineItems.slice().reverse().find(it => /^\d{1,3}(?:,\d{3})*(?:\.\d{2})?$/.test(it.str) && parseFloat(it.str.replace(/,/g, '')) > 0);
+            const debitAmt = amtItem ? parseAmount(amtItem.str) : 0;
+
+            // Extract description items (excluding date, amount, currency C, bullet l, + sign)
+            const descItems = lineItems.filter(it => 
+              it !== dateItem && 
+              it !== amtItem && 
+              it.str !== 'C' && 
+              it.str !== '+' && 
+              it.str !== 'l' && 
+              it.str !== '|' &&
+              it.str !== '₹'
+            );
+            const rawDesc = descItems.map(it => it.str).join(' ').trim();
+
+            // Extract clean ISO date (e.g. 21/10/2026| 12:11 -> 2026-10-21)
+            const cleanDateStr = dateItem.str.split('|')[0].trim();
+            const isoDate = parseBankDate(cleanDateStr);
+
+            // Filter only Debits (expenses / purchases / fees / EMIs)
+            if (debitAmt > 0 && !hasPlus) {
+              const cleanTitle = cleanMerchantTitle(rawDesc);
+              const category = categorizeTransaction(rawDesc + ' ' + cleanTitle);
+              const paymentMode = detectPaymentMode(rawDesc);
+
+              parsedTransactions.push({
+                date: isoDate,
+                narration: rawDesc,
+                title: cleanTitle,
+                category: category,
+                paymentMode: paymentMode || 'Credit Card',
+                amount: debitAmt,
+                isDebit: true
+              });
+            }
+          }
+        }
+      }
       const isGooglePayStatement = fullDocTextSample.includes('google pay') ||
         (fullDocTextSample.includes('transaction statement') && fullDocTextSample.includes('upi transaction id')) ||
         (fullDocTextSample.includes('paid to') && fullDocTextSample.includes('received from'));
@@ -4467,18 +4543,18 @@
     const isUpiApp = /google|gpay|phonepe|paytm|cred|bhim|amazonpay|upi|yono/i.test(senderLower) ||
                     /paid to|sent to|payment of|upi payment|money sent to|paid successfully/i.test(cleanLower);
 
-    // Check if SMS belongs to SBI Bank
-    const isSbiSender = /sbi|sbin|sbiinb|sbipsg|sbicrd/i.test(senderLower);
-    const hasSbiKeyword = /\bsbi\b|state bank of india|sbiinb|\batinb\b|sbicard/i.test(cleanLower);
+    // Check if SMS belongs to SBI Bank or HDFC Bank
+    const isBankSender = /sbi|sbin|sbiinb|sbipsg|sbicrd|hdfc|hdfcbk/i.test(senderLower);
+    const hasBankKeyword = /\bsbi\b|state bank of india|sbiinb|\batinb\b|sbicard|\bhdfc\b|hdfc bank/i.test(cleanLower);
     
-    // Allow either SBI SMS OR any UPI payment notification (GPay/PhonePe/Paytm/Cred)!
-    if (!isUpiApp && !isSbiSender && !hasSbiKeyword) {
-      console.log('Skipping message: Not SBI SMS nor UPI payment app notification.');
+    // Allow either Bank SMS (SBI / HDFC) OR any UPI payment notification (GPay/PhonePe/Paytm/Cred)!
+    if (!isUpiApp && !isBankSender && !hasBankKeyword) {
+      console.log('Skipping message: Not Bank SMS nor UPI payment app notification.');
       return null;
     }
 
     // 1. Amount matching (Rs., INR, Rs, ₹)
-    const amountMatch = clean.match(/(?:(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)|(?:debited|spent|paid|payment of|sent)\s*(?:by|for|of)?\s*(?:Rs\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?))/i);
+    const amountMatch = clean.match(/(?:(?:Rs\.?|INR|₹)\s*([\d,]+(?:\.\d{1,2})?)|(?:debited|spent|paid|payment of|sent|txn)\s*(?:by|for|of)?\s*(?:Rs\.?|INR|₹)?\s*([\d,]+(?:\.\d{1,2})?))/i);
     let amount = 0;
     if (amountMatch) {
       const rawAmt = amountMatch[1] || amountMatch[2];
@@ -4492,7 +4568,7 @@
     }
 
     // 2. Debit check (must be debit / spend / transfer / payment)
-    const isDebit = /debit|debited|spent|paid|withdrawn|purchase|transferred|sent|payment of|successful/i.test(clean);
+    const isDebit = /debit|debited|spent|paid|withdrawn|purchase|transferred|sent|payment of|successful|txn/i.test(clean);
     const isCredit = /credited|received|refund/i.test(clean);
     if (!isDebit && isCredit) {
       return null; // Ignore credits/deposits
@@ -4500,8 +4576,8 @@
 
     // 3. Merchant / Recipient extraction
     let merchant = 'UPI Payment';
-    // Match common notification & SMS formats: "Paid ₹150 to Swiggy", "Payment of ₹450 to Chai Point", "debited by... transfer to XYZ"
-    const merchantMatch = clean.match(/(?:paid to|transfer to|payment to|sent to|transfered to|to|at|vpa|info)\s+([A-Za-z0-9\.\s@_-]{2,30}?)(?=\s+(?:on|ref|upi|avl|bal|avail|via|using|from|\.|\,|$))/i);
+    // Match common notification & SMS formats: "Paid ₹150 to Swiggy", "Payment of ₹450 to Chai Point", "At *ml9s@ptys by UPI", "debited by... transfer to XYZ"
+    const merchantMatch = clean.match(/(?:paid to|transfer to|payment to|sent to|transfered to|to|at|vpa|info)\s+([\*A-Za-z0-9\.\s@_-]{2,30}?)(?=\s+(?:on|ref|upi|by upi|avl|bal|avail|via|using|from|\.|\,|$))/i);
     if (merchantMatch && merchantMatch[1]) {
       merchant = merchantMatch[1].trim();
     } else {
@@ -4514,7 +4590,7 @@
     // Clean up merchant name
     merchant = merchant.replace(/^(vpa|info|transfer|ref|using|from)\s+/i, '').trim();
     if (merchant.length > 25) merchant = merchant.substring(0, 25);
-    if (!merchant) merchant = isUpiApp ? 'UPI Transaction' : 'SBI Bank Expense';
+    if (!merchant) merchant = isUpiApp ? 'UPI Transaction' : (isBankSender ? 'Bank Expense' : 'Expense');
 
     // 4. Category Prediction
     const lowerSms = clean.toLowerCase();
@@ -4537,8 +4613,8 @@
 
     // 5. Payment Mode
     let paymentMode = 'UPI';
-    if (/credit\s*card/i.test(lowerSms)) {
-      paymentMode = 'Credit Card';
+    if (/credit\s*card|bank\s*card|rupay/i.test(lowerSms)) {
+      paymentMode = /upi/i.test(lowerSms) ? 'UPI (RuPay CC)' : 'Credit Card';
     } else if (/debit\s*card|atm|pos/i.test(lowerSms)) {
       paymentMode = 'Debit Card';
     } else if (/netbanking|inb|neft|rtgs|imps/i.test(lowerSms)) {

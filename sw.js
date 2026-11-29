@@ -1,5 +1,5 @@
 // Finly Service Worker
-const CACHE_NAME = 'finly-v58';
+const CACHE_NAME = 'finly-v59';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
